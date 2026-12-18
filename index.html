@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cocoon of Stardust AR</title>
+<script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+<style>
+body {
+  margin: 0;
+  overflow: hidden;
+  background: black;
+  font-family: system-ui, sans-serif;
+}
+#panel {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  max-width: 340px;
+  z-index: 9999;
+  padding: 14px;
+  color: white;
+  background: rgba(20,24,35,0.88);
+  border-radius: 12px;
+}
+label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+input[type=range] {
+  width: 55%;
+}
+#status {
+  margin-top: 10px;
+  font-size: 12px;
+  color: #dce1f0;
+}
+</style>
+<script>
+const THREE = AFRAME.THREE;
+const PI = Math.PI;
+const TAU = PI * 2;
+const settings = {
+  speed: 1,
+  span: 1,
+  light: 1,
+  x: 0,
+  y: 0.125,
+  z: 0.045
+};
+/* 隨機星辰生成 */
+let seed = 8436;
+function random() {
+  seed = (
+    Math.imul(seed,1664525)+1013904223
+  ) >>> 0;
+  return seed / 4294967296;
+}
+function clamp(v,a,b) {
+  return Math.max(a,Math.min(b,v));
+}
+function mix(a,b,t) {
+  return a+(b-a)*t;
+}
+/* 貝茲曲線 */
+function bezier(a,b,c,d,t) {
+  const k = 1-t;
+  return (
+    k*k*k*a+
+    3*k*k*t*b+
+    3*k*t*t*c+
+    t*t*t*d
+  );
+}
+/* 蝴蝶上翼與下翼輪廓 */
+const shapes = [
+  {
+    start:[0.008,0.006],
+    segments:[
+      [
+        [0.083,0.053],
+        [0.231,0.228],
+        [0.398,0.299]
+      ],
+      [
+        [0.465,0.330],
+        [0.470,0.227],
+        [0.428,0.139]
+      ],
+      [
+        [0.400,0.080],
+        [0.344,0.038],
+        [0.306,0.006]
+      ],
+      [
+        [0.208,-0.066],
+        [0.075,-0.048],
+        [0.008,0.006]
+      ]
+    ],
+    count:1700
+  },
+  {
+    start:[0.009,-0.012],
+    segments:[
+      [
+        [0.142,0.022],
+        [0.227,0.022],
+        [0.306,-0.010]
+      ],
+      [
+        [0.403,-0.069],
+        [0.375,-0.168],
+        [0.298,-0.223]
+      ],
+      [
+        [0.235,-0.265],
+        [0.130,-0.238],
+        [0.098,-0.151]
+      ],
+      [
+        [0.056,-0.092],
+        [0.035,-0.035],
+        [0.009,-0.012]
+      ]
+    ],
+    count:1220
+  }
+];
+function sampleOutline(shape) {
+  const result = [];
+  let a = shape.start;
+  for(const [b,c,d] of shape.segments) {
+    for(let j=0;j<40;j++) {
+      const t=j/40;
+      result.push([
+        bezier(a[0],b[0],c[0],d[0],t),
+        bezier(a[1],b[1],c[1],d[1],t)
+      ]);
+    }
+    a=d;
+  }
+  return result;
+}
+/* 建立立體銀色星辰 */
+function createWingPoints() {
+  const points=[];
+  shapes.forEach((shape,lobe)=>{
+    const outline=sampleOutline(shape);
+    const root=[
+      0.012,
+      lobe===0 ? 0.008 : -0.014
+    ];
+    for(let i=0;i<shape.count;i++) {
+      const v=outline[
+        Math.floor(random()*outline.length)
+      ];
+      const kind=random();
+      let r;
+      if(kind<0.26) {
+        r=0.93+0.12*random();
+      } else if(kind<0.58) {
+        r=Math.sqrt(random());
+      } else {
+        r=0.15+0.83*random();
+      }
+      const x=
+        mix(root[0],v[0],r)+
+        (random()-0.5)*0.006;
+      const y=
+        mix(root[1],v[1],r)+
+        (random()-0.5)*0.007;
+      const thickness=
+        0.003+
+        0.013*Math.sin(
+          clamp(r,0,1)*PI
+        );
+      const z=
+        (random()-0.5)*thickness*2+
+        0.022*Math.sin(x*9)*Math.cos(y*6);
+      points.push({
+        x:x,
+        y:y,
+        z:z,
+        phase:random()*TAU,
+        glow:0.27+0.65*random(),
+        size:0.55+Math.pow(random(),4)*2.6,
+        spark:random()>0.98 ? 1 : 0
+      });
+    }
+    /* 翅膀內部的星辰脈絡 */
+    const veins=lobe===0
+      ? [31,46,64,80,100,119]
+      : [30,52,73,95,117];
+    for(const j of veins) {
+      const v=outline[j];
+      for(let i=0;i<92;i++) {
+        const t=(i+random())/92;
+        const x=
+          mix(root[0],v[0],t)+
+          (random()-0.5)*0.005;
+        const y=
+          mix(root[1],v[1],t)+
+          0.017*Math.sin(t*PI)*
+          (lobe===0 ? 1 : -1)+
+          (random()-0.5)*0.006;
+        const z=
+          0.02*Math.sin(x*9)*
+          Math.cos(y*6)+
+          (random()-0.5)*0.009;
+        points.push({
+          x:x,
+          y:y,
+          z:z,
+          phase:random()*TAU,
+          glow:0.4+0.53*random(),
+          size:0.7+random()*1.65,
+          spark:random()>0.97 ? 1 : 0
+        });
+      }
+    }
+  });
+  return points;
+}
+const wingPoints=createWingPoints();
+/* 星辰光影 Shader */
+const vertexShader = \`
+attribute float aSize;
+attribute float aPhase;
+attribute float aGlow;
+attribute float aSpark;
+uniform float uTime;
+uniform float uScale;
+uniform float uSpan;
+varying float vAlpha;
+varying float vSpark;
+void main() {
+  vec4 mv =
+    modelViewMatrix *
+    vec4(position,1.0);
+  gl_Position =
+    projectionMatrix * mv;
+  gl_PointSize = clamp(
+    aSize *
+    (aSpark > 0.5 ? 8.6 : 6.2) *
+    uScale *
+    uSpan *
+    projectionMatrix[1][1] *
+    length(modelViewMatrix[0].xyz) /
+    max(0.001,-mv.z) /
+    700.0,
+    1.1,
+    35.0
+  );
+  vAlpha = aGlow * (
+    0.76 +
+    0.24*sin(uTime*2.02683+aPhase)
+  );
+  vSpark = aSpark;
+}
+\`;
+const fragmentShader = \`
+precision mediump float;
+uniform float uLight;
+varying float vAlpha;
+varying float vSpark;
+void main() {
+  vec2 p = gl_PointCoord - 0.5;
+  float r = length(p);
+  float core = exp(-r*r*56.0);
+  float halo = exp(-r*r*16.0)*0.48;
+  float cross = 0.0;
+  if(vSpark > 0.5) {
+    cross = 0.65 * (
+      exp(
+        -abs(p.x)*95.0
+        -abs(p.y)*8.0
+      )
+      +
+      exp(
+        -abs(p.y)*95.0
+        -abs(p.x)*8.0
+      )
+    );
+  }
+  float alpha = (
+    core+halo+cross
+  ) * vAlpha * uLight *
+  (1.0-smoothstep(0.36,0.5,r));
+  if(alpha<0.008) discard;
+  gl_FragColor = vec4(
+    0.84,
+    0.91,
+    1.0,
+    min(alpha,1.0)
+  );
+}
+\`;
+/* 立體翅膀動畫 */
+AFRAME.registerComponent(
+  "stardust-wings",
+  {
+    init:function() {
+      this.elapsed=0;
+      const count=wingPoints.length*2;
+      this.positions=
+        new Float32Array(count*3);
+      const sizes=
+        new Float32Array(count);
+      const phases=
+        new Float32Array(count);
+      const glows=
+        new Float32Array(count);
+      const sparks=
+        new Float32Array(count);
+      let i=0;
+      for(const side of [-1,1]) {
+        for(const p of wingPoints) {
+          sizes[i]=p.size;
+          phases[i]=p.phase;
+          glows[i]=p.glow*(
+            0.22+
+            0.78*clamp(p.x/0.085,0,1)
+          );
+          sparks[i]=p.spark;
+          i++;
+        }
+      }
+      this.geometry=
+        new THREE.BufferGeometry();
+      this.geometry.setAttribute(
+        "position",
+        new THREE.BufferAttribute(
+          this.positions,3
+        ).setUsage(
+          THREE.DynamicDrawUsage
+        )
+      );
+      this.geometry.setAttribute(
+        "aSize",
+        new THREE.BufferAttribute(sizes,1)
+      );
+      this.geometry.setAttribute(
+        "aPhase",
+        new THREE.BufferAttribute(phases,1)
+      );
+      this.geometry.setAttribute(
+        "aGlow",
+        new THREE.BufferAttribute(glows,1)
+      );
+      this.geometry.setAttribute(
+        "aSpark",
+        new THREE.BufferAttribute(sparks,1)
+      );
+      this.material=
+        new THREE.ShaderMaterial({
+          uniforms:{
+            uTime:{value:0},
+            uLight:{value:1},
+            uScale:{value:350},
+            uSpan:{value:1}
+          },
+          vertexShader:vertexShader,
+          fragmentShader:fragmentShader,
+          transparent:true,
+          depthWrite:false,
+          blending:THREE.AdditiveBlending
+        });
+      this.wings=
+        new THREE.Points(
+          this.geometry,
+          this.material
+        );
+      this.wings.frustumCulled=false;
+      this.el.setObject3D(
+        "wings",this.wings
+      );
+    },
+    tick:function(time,delta) {
+      if(!this.wings) return;
+      this.elapsed +=
+        Math.min(delta||0,60) /
+        1000 *
+        settings.speed;
+      const t=this.elapsed;
+      /* 4.8 秒開合循環 */
+      const flap=
+        0.10+
+        1.14*(
+          0.5-
+          0.5*Math.cos(t*TAU/4.8)
+        );
+      let i=0;
+      for(const side of [-1,1]) {
+        for(const p of wingPoints) {
+          const angle=
+            flap+
+            0.045*Math.sin(
+              t*TAU/4.8-p.x*5
+            );
+          const x=
+            p.x+
+            Math.sin(
+              t*TAU/4.8+p.phase
+            )*0.0015;
+          const z=
+            p.z+
+            0.014*Math.sin(
+              p.x*8-t*TAU/4.8
+            )*
+            Math.min(1,p.x*3);
+          this.positions[i++]=
+            side*(
+              x*Math.cos(angle)-
+              z*Math.sin(angle)
+            )*settings.span;
+          this.positions[i++]=
+            (
+              p.y+
+              0.006*Math.sin(
+                t*TAU/4.8+p.x*5
+              )*p.x
+            )*settings.span;
+          this.positions[i++]=
+            (
+              x*Math.sin(angle)+
+              z*Math.cos(angle)
+            )*settings.span;
+        }
+      }
+      this.geometry.attributes
+        .position.needsUpdate=true;
+      this.wings.position.set(
+        settings.x,
+        settings.y,
+        settings.z
+      );
+      this.material.uniforms
+        .uTime.value=t;
+      this.material.uniforms
+        .uLight.value=settings.light;
+      this.material.uniforms
+        .uSpan.value=settings.span;
+      const renderer=
+        this.el.sceneEl.renderer;
+      if(renderer) {
+        this.material.uniforms
+          .uScale.value=
+          renderer.domElement.height*0.5;
+      }
+    }
+  }
+);
+</script>
+</head>
+<body>
+<div id="panel">
+<details>
+<summary>
+Cocoon of Stardust｜調整翅膀
+</summary>
+<label>
+翅膀尺寸
+<input type="range"
+min="0.35" max="1.5"
+step="0.01" value="1"
+oninput="settings.span=Number(this.value)">
+</label>
+<label>
+開合速度
+<input type="range"
+min="0.2" max="2"
+step="0.05" value="1"
+oninput="settings.speed=Number(this.value)">
+</label>
+<label>
+星光強度
+<input type="range"
+min="0.25" max="1.5"
+step="0.05" value="1"
+oninput="settings.light=Number(this.value)">
+</label>
+<label>
+左右位置
+<input type="range"
+min="-0.5" max="0.5"
+step="0.005" value="0"
+oninput="settings.x=Number(this.value)">
+</label>
+<label>
+上下位置
+<input type="range"
+min="-0.5" max="0.5"
+step="0.005" value="0.125"
+oninput="settings.y=Number(this.value)">
+</label>
+<label>
+前後距離
+<input type="range"
+min="0" max="0.3"
+step="0.005" value="0.045"
+oninput="settings.z=Number(this.value)">
+</label>
+</details>
+<div id="status">
+正在啟動 AR…
+</div>
+</div>
+<a-scene
+  id="scene"
+  mindar-image="imageTargetSrc: ./targets.mind; autoStart: true;"
+  color-space="sRGB"
+  renderer="colorManagement: true; antialias: false"
+  vr-mode-ui="enabled: false"
+  device-orientation-permission-ui="enabled: false">
+<a-camera
+  position="0 0 0"
+  look-controls="enabled: false">
+</a-camera>
+<a-entity
+  id="target"
+  mindar-image-target="targetIndex: 0">
+<a-entity stardust-wings>
+</a-entity>
+</a-entity>
+</a-scene>
+<script>
+const scene=document.getElementById("scene");
+const target=document.getElementById("target");
+const status=document.getElementById("status");
+scene.addEventListener("arReady",()=>{
+  status.textContent=
+    "請將相機對準星塵之繭畫作";
+});
+target.addEventListener("targetFound",()=>{
+  status.textContent=
+    "銀色星辰翅膀｜7864 顆星辰";
+});
+target.addEventListener("targetLost",()=>{
+  status.textContent=
+    "請重新對準畫作";
+});
+scene.addEventListener("arError",()=>{
+  status.textContent=
+    "AR 啟動失敗，請檢查相機及辨識檔";
+});
+window.addEventListener("error",e=>{
+  status.textContent=
+    "程式錯誤："+e.message;
+});
+</script>
+</body>
+</html>
