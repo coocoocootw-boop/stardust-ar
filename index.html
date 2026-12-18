@@ -228,7 +228,7 @@ function createWingPoints() {
 }
 const wingPoints=createWingPoints();
 /* 星辰光影 Shader */
-const vertexShader = \`
+const vertexShader = `
 attribute float aSize;
 attribute float aPhase;
 attribute float aGlow;
@@ -262,8 +262,8 @@ void main() {
   );
   vSpark = aSpark;
 }
-\`;
-const fragmentShader = \`
+`;
+const fragmentShader = `
 precision mediump float;
 uniform float uLight;
 varying float vAlpha;
@@ -299,7 +299,7 @@ void main() {
     min(alpha,1.0)
   );
 }
-\`;
+`;
 /* 立體翅膀動畫 */
 AFRAME.registerComponent(
   "stardust-wings",
